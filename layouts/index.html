@@ -17,77 +17,95 @@
   </div>
   {{ end }}
 
-  <div class="bbc-home__content">
-    <div class="bbc-home__main">
-      {{ if .Params.lede }}
-      <p class="bbc-lede">{{ .Params.lede }}</p>
-      {{ end }}
-
-      {{ if .Params.pillars }}
-      <div class="bbc-pillars">
-        {{ range .Params.pillars }}
-        <div class="bbc-pillar">
-          <div class="bbc-pillar__icon">{{ .icon }}</div>
-          <h3 class="bbc-pillar__title">{{ .title }}</h3>
-          <p class="bbc-pillar__description">{{ .description }}</p>
-        </div>
-        {{ end }}
-      </div>
-      {{ end }}
-
+  <div class="bbc-home__section">
+    <h2 class="bbc-home__heading">{{ .Params.vision_title | default "Scientific Vision" }}</h2>
+    <div class="bbc-home__vision">
+      {{ with .Params.lede }}<p class="bbc-lede">{{ . }}</p>{{ end }}
       {{ .Content }}
-
-      {{ with .Params.cta }}
-      <div class="bbc-research-cta">
-        <div class="bbc-research-cta__content">
-          <h2 class="bbc-research-cta__title">{{ .title }}</h2>
-          <p class="bbc-research-cta__text">{{ .text }}</p>
-        </div>
-        <a href="{{ .button_link }}" class="bbc-research-cta__button">{{ .button_text }}</a>
-      </div>
-      {{ end }}
-
-      {{ $newsPages := (where .Site.RegularPages "Section" "news").ByDate.Reverse }}
-      {{ if gt (len $newsPages) 0 }}
-      <div class="bbc-news-carousel">
-        <div class="bbc-news-carousel__header">
-          <h2 class="bbc-news-carousel__title">Latest News</h2>
-          <a href="/news/" class="bbc-news-carousel__view-all">View All News →</a>
-        </div>
-        <div class="bbc-news-carousel__container">
-          <div class="bbc-news-carousel__track">
-            {{ range first 5 $newsPages }}
-            <div class="bbc-news-carousel__item">
-              <article class="bbc-card bbc-card--carousel">
-                <a class="bbc-card__link" href="{{ .RelPermalink }}">
-                  {{ with .Params.image }}
-                  <figure class="bbc-card__media">
-                    {{ partial "image.html" (dict "src" . "alt" (printf "%s illustration" $.Title) "preset" "card") }}
-                  </figure>
-                  {{ end }}
-                  <div class="bbc-card__body bbc-stack bbc-stack--gap-sm">
-                    <h3 class="bbc-card__title">{{ .Title }}</h3>
-                    {{ with .Params.summary }}<p class="bbc-card__summary">{{ . }}</p>{{ end }}
-                    <span class="bbc-card__meta bbc-flex-row bbc-flex-row--wrap bbc-flex-row--gap-sm">
-                      <time class="bbc-card__date" datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2 January 2006" }}</time>
-                    </span>
-                  </div>
-                </a>
-              </article>
-            </div>
-            {{ end }}
-          </div>
-        </div>
-        <div class="bbc-news-carousel__controls">
-          <button class="bbc-carousel-button bbc-news-carousel__button bbc-news-carousel__button--prev" aria-label="Previous">‹</button>
-          <button class="bbc-carousel-button bbc-news-carousel__button bbc-news-carousel__button--next" aria-label="Next">›</button>
-        </div>
-        <div class="bbc-news-carousel__dots"></div>
-      </div>
-      {{ end }}
-
-
     </div>
   </div>
+
+  {{ with site.GetPage "/research" }}
+  <div class="bbc-home__section bbc-home__section--tinted bbc-research-carousel">
+    <div class="bbc-home__section-head">
+      <h2 class="bbc-home__heading">Research</h2>
+      <div class="bbc-research-carousel__nav">
+        <div class="bbc-research-carousel__controls">
+          <button class="bbc-carousel-button bbc-research-carousel__button bbc-research-carousel__button--prev" aria-label="Previous research areas">‹</button>
+          <div class="bbc-research-carousel__dots"></div>
+          <button class="bbc-carousel-button bbc-research-carousel__button bbc-research-carousel__button--next" aria-label="Next research areas">›</button>
+        </div>
+        <a href="{{ .RelPermalink }}" class="bbc-home__more">View all research →</a>
+      </div>
+    </div>
+    <div class="bbc-research-carousel__container">
+      <div class="bbc-research-carousel__track">
+      {{ range sort .Pages "Params.weight" "asc" }}
+      <article class="bbc-card bbc-research-carousel__item">
+        <a class="bbc-card__link" href="{{ .RelPermalink }}">
+          {{ with .Params.image }}
+          <figure class="bbc-card__media">
+            {{ partial "image.html" (dict "src" . "alt" "" "preset" "card") }}
+          </figure>
+          {{ end }}
+          <div class="bbc-card__body bbc-stack bbc-stack--gap-sm">
+            <h3 class="bbc-card__title">{{ .Title }}</h3>
+            {{ with .Params.summary }}<p class="bbc-card__summary">{{ . }}</p>{{ end }}
+            {{ with .Params.category }}<span class="bbc-card__meta"><span class="bbc-card__category">{{ . }}</span></span>{{ end }}
+          </div>
+        </a>
+      </article>
+      {{ end }}
+      </div>
+    </div>
+  </div>
+  {{ end }}
+
+  {{/* Chosen in content/_index.md; details are looked up by title in data/publications.json */}}
+  {{ with .Params.highlighted_publications }}
+  <div class="bbc-home__section">
+    <div class="bbc-home__section-head">
+      <h2 class="bbc-home__heading">Highlighted Publications</h2>
+      <a href="/publications/" class="bbc-home__more">View all publications →</a>
+    </div>
+    <div class="bbc-home__grid bbc-home__grid--publications">
+      {{ range $pick := . }}
+      {{ $matches := where site.Data.publications "title" $pick.title }}
+      {{ if not $matches }}{{ warnf "Highlighted publication not found in data/publications.json: %s" $pick.title }}{{ end }}
+      {{ range first 1 $matches }}
+      <article class="bbc-card bbc-home-publication">
+        <h3 class="bbc-home-publication__title">
+          {{ with $pick.url | default .url }}<a href="{{ . }}" target="_blank" rel="noopener">{{ $pick.title }}</a>{{ else }}{{ .title }}{{ end }}
+        </h3>
+        <p class="bbc-home-publication__authors">{{ .authors }}</p>
+        <p class="bbc-home-publication__venue">
+          {{ with .journal | default .conference }}<em>{{ . }}</em> · {{ end }}{{ .year }}
+        </p>
+      </article>
+      {{ end }}
+      {{ end }}
+    </div>
+  </div>
+  {{ end }}
+
+  {{/* Newest photo from the group_photos list in content/people/_index.md */}}
+  {{ with site.GetPage "/people" }}
+  {{ $peopleUrl := .RelPermalink }}
+  {{ range first 1 .Params.group_photos }}
+  <div class="bbc-home__section bbc-home__section--tinted">
+    <div class="bbc-home__section-head">
+      <h2 class="bbc-home__heading">Our Group</h2>
+      <div class="bbc-home__links">
+        <a href="{{ $peopleUrl }}" class="bbc-home__more">Meet the team →</a>
+        <a href="/positions/" class="bbc-home__more">Join us →</a>
+      </div>
+    </div>
+    <figure class="bbc-home__photo">
+      {{ partial "image.html" (dict "src" .image "alt" (printf "Group photo from %s" .date) "preset" "carousel") }}
+      <figcaption>{{ .date }}</figcaption>
+    </figure>
+  </div>
+  {{ end }}
+  {{ end }}
 </section>
 {{ end }}

@@ -175,6 +175,13 @@
             const offset = currentIndex * (config.singleItem ? itemWidth + gap : itemsPerSlide * (itemWidth + gap));
             track.style.transform = `translateX(-${offset}px)`;
 
+            // Keep keyboard focus out of off-screen items
+            const perView = config.singleItem ? 1 : itemsPerSlide;
+            const firstVisible = currentIndex * perView;
+            items.forEach((item, index) => {
+              item.inert = index < firstVisible || index >= firstVisible + perView;
+            });
+
             dots.forEach((dot, index) => {
               dot.classList.toggle(config.dotActiveClass, index === currentIndex);
             });
@@ -216,6 +223,22 @@
           });
 
           recalc();
+
+          // Auto-advance: pauses on hover, keyboard focus or a hidden tab, and stops for
+          // good once a control is used. Off for visitors who prefer reduced motion.
+          if (config.autoplayMs && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            let hovering = false;
+            const timer = setInterval(() => {
+              if (hovering || document.hidden || root.querySelector(":focus-visible")) return;
+              goToSlide((currentIndex + 1) % totalSlides);
+            }, config.autoplayMs);
+
+            root.addEventListener("pointerenter", event => { hovering = event.pointerType === "mouse"; });
+            root.addEventListener("pointerleave", () => { hovering = false; });
+            root.addEventListener("click", event => {
+              if (event.target.closest("button")) clearInterval(timer);
+            });
+          }
         }
 
         // Decode obfuscated emails
@@ -249,18 +272,19 @@
         });
 
         initCarousel({
-          rootSelector: ".bbc-news-carousel",
-          trackSelector: ".bbc-news-carousel__track",
-          itemSelector: ".bbc-news-carousel__item",
-          prevSelector: ".bbc-news-carousel__button--prev",
-          nextSelector: ".bbc-news-carousel__button--next",
-          dotsSelector: ".bbc-news-carousel__dots",
-          dotClass: "bbc-news-carousel__dot",
-          dotActiveClass: "bbc-news-carousel__dot--active",
-          ariaDotLabel: index => `Go to slide ${index + 1}`,
+          rootSelector: ".bbc-research-carousel",
+          trackSelector: ".bbc-research-carousel__track",
+          itemSelector: ".bbc-research-carousel__item",
+          prevSelector: ".bbc-research-carousel__button--prev",
+          nextSelector: ".bbc-research-carousel__button--next",
+          dotsSelector: ".bbc-research-carousel__dots",
+          dotClass: "bbc-research-carousel__dot",
+          dotActiveClass: "bbc-research-carousel__dot--active",
+          ariaDotLabel: index => `Go to research slide ${index + 1}`,
           gap: 24,
-          singleItem: false,
-          getItemsPerSlide: () => (window.innerWidth <= 900 ? 1 : 3)
+          autoplayMs: 6000,
+          // Must match the .bbc-research-carousel__item widths in research.css
+          getItemsPerSlide: () => (window.innerWidth <= 600 ? 1 : window.innerWidth <= 900 ? 2 : 3)
         });
       });
     </script>

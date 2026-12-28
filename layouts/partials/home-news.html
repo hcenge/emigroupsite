@@ -1,0 +1,27 @@
+{{/* Homepage news section, currently not shown. To bring it back, add partial "home-news.html" to layouts/index.html */}}
+{{ with (where .Site.RegularPages "Section" "news").ByDate.Reverse }}
+<div class="bbc-home__section bbc-home__section--tinted">
+  <div class="bbc-home__section-head">
+    <h2 class="bbc-home__heading">News</h2>
+    <a href="/news/" class="bbc-home__more">View all news →</a>
+  </div>
+  <div class="bbc-home__grid">
+    {{ range first 3 . }}
+    <article class="bbc-card">
+      <a class="bbc-card__link" href="{{ .RelPermalink }}">
+        {{ with .Params.image }}
+        <figure class="bbc-card__media">
+          {{ partial "image.html" (dict "src" . "alt" "" "preset" "card") }}
+        </figure>
+        {{ end }}
+        <div class="bbc-card__body bbc-stack bbc-stack--gap-sm">
+          <h3 class="bbc-card__title">{{ .Title }}</h3>
+          {{ with .Params.summary }}<p class="bbc-card__summary">{{ . }}</p>{{ end }}
+          <span class="bbc-card__meta"><time class="bbc-card__date" datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2 January 2006" }}</time></span>
+        </div>
+      </a>
+    </article>
+    {{ end }}
+  </div>
+</div>
+{{ end }}

@@ -62,18 +62,6 @@
         {{ end }}
       {{ end }}
     {{ end }}
-    {{ with site.GetPage "section" "people/alumni" }}
-      {{ range .RegularPages }}
-        {{ $projects := .Params.projects }}
-        {{ if and $projects (in $projects $slug) }}
-          {{ $link := .RelPermalink }}
-          {{ if not (in $memberKeys $link) }}
-            {{ $members = $members | append . }}
-            {{ $memberKeys = $memberKeys | append $link }}
-          {{ end }}
-        {{ end }}
-      {{ end }}
-    {{ end }}
     {{ if gt (len $members) 0 }}
     <section class="research-team">
       <h2>Team Members</h2>

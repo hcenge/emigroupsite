@@ -11,7 +11,9 @@ Default Scholar ID: DLUsdFkAAAAJ (Prof Robert Weatherup)
 from __future__ import annotations
 
 import argparse
+import html
 import json
+import re
 import shutil
 import sys
 import time
@@ -38,6 +40,7 @@ REPO_ROOT = SCRIPT_DIR.parent
 DATA_DIR = REPO_ROOT / "data"
 DATA_PATH = DATA_DIR / "publications.json"
 BACKUP_DIR = DATA_DIR / "backups"
+RESEARCH_DIR = REPO_ROOT / "content" / "research"
 CROSSREF_API = "https://api.crossref.org/works"
 USER_AGENT = {
     "User-Agent": "EMI-group-site/1.0 (mailto:robert.weatherup@materials.ox.ac.uk)",
@@ -467,6 +470,111 @@ def refresh_missing_journals(publications: List[Dict]) -> None:
     print(f"✓ Updated journal for {updated}/{len(to_refresh)} publications")
 
 
+# DOI prefixes used only by preprint servers: ChemRxiv, Research Square, arXiv, bioRxiv/medRxiv
+_PREPRINT_DOI_PREFIXES = ("10.26434/", "10.21203/", "10.48550/", "10.1101/")
+
+
+def _normalise_title(title: str) -> str:
+    """Reduce a title to lowercase letters and digits, ignoring markup and punctuation."""
+    text = html.unescape(re.sub(r"<[^>]+>", "", title or ""))
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
+def _crossref_get(path: str = "", params: Optional[Dict] = None) -> Dict:
+    response = requests.get(f"{CROSSREF_API}{path}", params=params, headers=USER_AGENT, timeout=20)
+    response.raise_for_status()
+    return response.json().get("message", {})
+
+
+def _find_journal_version(pub: Dict) -> Optional[Dict]:
+    """Find the CrossRef record of the journal article behind a preprint DOI."""
+    # Best evidence: the preprint record itself names the published article.
+    try:
+        preprint = _crossref_get(f"/{pub['doi']}")
+    except requests.HTTPError:
+        preprint = {}
+    for link in preprint.get("relation", {}).get("is-preprint-of", []):
+        if link.get("id-type") == "doi" and link.get("id"):
+            return _crossref_get(f"/{link['id']}")
+
+    # Otherwise require the same title and last author. Conference abstracts often
+    # reuse a paper's title, so they are excluded.
+    title = _normalise_title(pub.get("title", ""))
+    last_author = _normalise_title(pub.get("authors", "").split(", ")[-1])
+    items = _crossref_get(params={"query.title": pub.get("title", ""), "rows": 5}).get("items", [])
+    for item in items:
+        journal = " ".join(item.get("container-title") or []).lower()
+        family = _normalise_title((item.get("author") or [{}])[-1].get("family", ""))
+        if (
+            item.get("type") == "journal-article"
+            and "abstracts" not in journal
+            and _normalise_title((item.get("title") or [""])[0]) == title
+            and family
+            and last_author.endswith(family)
+        ):
+            return item
+    return None
+
+
+def fix_preprint_dois(publications: List[Dict]) -> Dict[str, str]:
+    """Point publications listed under a journal, but linked to a preprint, at the journal.
+
+    Returns a mapping of replaced DOIs (old -> new).
+    """
+    to_fix = [
+        pub
+        for pub in publications
+        if (pub.get("doi") or "").lower().startswith(_PREPRINT_DOI_PREFIXES)
+        and not _needs_journal_refresh(pub)
+    ]
+    if not to_fix:
+        print("No journal publications link to a preprint.")
+        return {}
+
+    print(f"Looking up journal DOIs for {len(to_fix)} publications that link to a preprint…")
+
+    known = {(pub.get("doi") or "").lower() for pub in publications}
+    replaced: Dict[str, str] = {}
+    for idx, pub in enumerate(to_fix, 1):
+        label = f"    [{idx}/{len(to_fix)}]"
+        title = pub.get("title", "")
+        try:
+            item = _find_journal_version(pub)
+            new_doi = ((item or {}).get("DOI") or "").lower()
+            if not new_doi:
+                print(f"{label} ⚠ No journal version found, check by hand: {title[:60]}")
+            elif new_doi in known:
+                print(f"{label} ⚠ {new_doi} is already listed separately, check by hand: {title[:60]}")
+            else:
+                replaced[pub["doi"]] = new_doi
+                known.add(new_doi)
+                pub["doi"] = new_doi
+                pub["url"] = f"https://doi.org/{new_doi}"
+                pub["type"] = "journal-article"
+                _apply_crossref_date(pub, item)
+                print(f"{label} ✓ {title[:50]} → {new_doi}")
+        except Exception as error:
+            print(f"{label} ⚠ Error: {error}")
+
+        time.sleep(0.2)
+
+    print(f"✓ Corrected {len(replaced)}/{len(to_fix)} preprint links")
+    return replaced
+
+
+def update_research_dois(replaced: Dict[str, str]) -> None:
+    """Research pages list papers by DOI, so carry replaced DOIs over to them."""
+    if not replaced:
+        return
+    for path in sorted(RESEARCH_DIR.glob("*.md")):
+        text = original = path.read_text(encoding="utf-8")
+        for old, new in replaced.items():
+            text = text.replace(f'"{old}"', f'"{new}"')
+        if text != original:
+            path.write_text(text, encoding="utf-8")
+            print(f"✓ Updated DOIs in {path.relative_to(REPO_ROOT)}")
+
+
 def backfill_dates(publications: List[Dict]) -> None:
     """Fetch full dates from CrossRef for publications that have a DOI but no date."""
     to_fill = [pub for pub in publications if pub.get("doi") and not pub.get("date")]
@@ -547,6 +655,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         merged = remove_supplementary(merged)
         sanitize_publications(merged)
         refresh_missing_journals(merged)
+        replaced_dois = fix_preprint_dois(merged)
         backfill_dates(merged)
 
         if args.dry_run:
@@ -555,6 +664,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         make_backup(DATA_PATH)
         save_publications(DATA_PATH, merged)
+        update_research_dois(replaced_dois)
         print(f"✓ Saved {len(merged)} publications to {DATA_PATH}")
         return 0
 

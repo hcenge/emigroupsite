@@ -30,5 +30,7 @@ jobs:
           body: |
             Automated weekly publication update from Google Scholar.
 
-            Please review the changes to `data/publications.json` to check for incorrect entries before merging.
-          add-paths: data/publications.json
+            Please review the changes to `data/publications.json` to check for incorrect entries before merging. Research pages may also change, where a preprint DOI has been replaced by the journal DOI.
+          add-paths: |
+            data/publications.json
+            content/research
